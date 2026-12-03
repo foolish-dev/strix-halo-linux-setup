@@ -2,6 +2,9 @@
 
 A unified system tray and dashboard application for confirmed AMD Strix Halo devices.
 
+A standalone copy of this app, for use without the rest of this repository, lives at
+[armoury-crate-linux](https://github.com/foolish-dev/armoury-crate-linux).
+
 ## Overview
 
 This is a G-Helper inspired GUI utility that provides a cross-device monitoring dashboard for Strix Halo systems. On supported ASUS hardware it also leverages `z13ctl` for power, lighting, fan, and battery controls.
