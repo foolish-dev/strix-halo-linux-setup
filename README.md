@@ -1,19 +1,35 @@
 # Strix Halo Linux Setup
 
 ![Version](https://img.shields.io/badge/version-6.10.0-blue?style=for-the-badge)
-![Kernel](https://img.shields.io/badge/Kernel-6.12%2B-orange?style=for-the-badge)
-![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
-![Platform](https://img.shields.io/badge/Platform-AMD%20Strix%20Halo-red?style=for-the-badge)
+[![Repository Validation](https://github.com/foolish-dev/strix-halo-linux-setup/actions/workflows/validate.yml/badge.svg)](https://github.com/foolish-dev/strix-halo-linux-setup/actions/workflows/validate.yml)
 
-**Unified Linux optimization suite for AMD Strix Halo (Ryzen AI MAX / MAX+) devices.**
+Linux setup and tuning for AMD Strix Halo (Ryzen AI MAX / MAX+) devices, with the ASUS ROG Flow Z13 (GZ302) as the fully supported device.
 
-Hardware auto-detection, per-device fixes, a vendor-neutral Strix Halo dashboard, and ASUS hardware control via [z13ctl](https://github.com/dahui/z13ctl) where applicable.
+> **This is a fork** of [th3cavalry/strix-halo-linux-setup](https://github.com/th3cavalry/strix-halo-linux-setup).
+> The installer, libraries and command center are upstream's work. This fork adds correctness fixes
+> found on real GZ302EA hardware and a verification layer, listed under
+> [Differences from upstream](#differences-from-upstream).
 
-Supports the known Strix Halo device matrix below plus other confirmed Strix Halo hardware through the generic baseline profile.
+One Bash installer, `strix-halo-setup.sh`, detects the device, distribution, kernel and
+capabilities, then offers hardware fixes, a tray dashboard, gaming, AI/LLM and other tools section
+by section. ASUS hardware control (RGB, power profiles, TDP, fans, battery limit) goes through
+[z13ctl](https://github.com/dahui/z13ctl).
 
----
+## Differences from upstream
 
-## Supported Devices
+Commits on `main` that are not in upstream `main` (upstream is at 6.8.0, this fork at 6.10.0):
+
+| Commit | Change |
+| --- | --- |
+| `130a6a9` | Real-hardware detection fixes, verified on a GZ302EA (Ryzen AI MAX+ 395, CachyOS). Probes shaped `producer \| grep -q` returned 141 under the installer-wide `pipefail`, so present hardware was reported absent. MT7925 WiFi and CS35L41 audio detection matched the wrong IDs or could never match. |
+| `4dba6a6` | v6.9.0: a second correctness pass, 65 fixes across every subsystem. Mostly settings that were written for a module or parameter that does not exist (for example `fnlock_default` written for `hid_asus` instead of `asus_wmi`) and probes that could not match. |
+| `24974c8` | v6.10.0: the verification layer (`--verify`, `--json`), the device fixture format and replay harness (`--fixture-root`, `tests/fixtures/`), and the redacted diagnostic report (`--report`, `--report-logs`, `--report-out`). |
+| `c8b78df` | `command-center/README.md` points at [armoury-crate-linux](https://github.com/foolish-dev/armoury-crate-linux), a standalone copy of the tray app. |
+| `8e8a82c` | New monochrome tray icons in `command-center/assets/` (AC plug, battery, bolt, profile badges). |
+
+Details are in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+
+## Supported devices
 
 <!-- BEGIN:SUPPORTED_DEVICE_TABLE -->
 <!-- AUTO-GENERATED from strix-halo-lib/device-profile-data.sh via scripts/sync-device-matrix.sh -->
@@ -34,11 +50,12 @@ Supports the known Strix Halo device matrix below plus other confirmed Strix Hal
 > Coverage labels: **Full stack** = dashboard + core fixes + ASUS control + the full GZ302 command-center surface; **Dashboard + ASUS control** = dashboard + core fixes + ASUS control on supported ASUS devices; **Dashboard + core stack** = dashboard + cross-device fixes, gaming, AI/ROCm, and integrations; **Dashboard + baseline stack** = the same dashboard-first path under experimental validation.
 <!-- END:SUPPORTED_DEVICE_TABLE -->
 
----
+Only the GZ302 has a captured hardware fixture (`tests/fixtures/asus-gz302`). To add one for another
+device, see [docs/contributing-a-device-fixture.md](docs/contributing-a-device-fixture.md).
 
-## Installation
+## Install
 
-One script handles everything. It auto-detects your hardware and selects the relevant sections:
+The installer downloads any library it is missing from this fork's `main`, so the script alone is enough:
 
 ```bash
 curl -L https://raw.githubusercontent.com/foolish-dev/strix-halo-linux-setup/main/strix-halo-setup.sh -o strix-halo-setup.sh
@@ -46,196 +63,129 @@ chmod +x strix-halo-setup.sh
 sudo ./strix-halo-setup.sh
 ```
 
-The installer detects your device, distribution, kernel, and capabilities, then walks you through:
+Each section is prompted with Y/n:
 
 | Section | What it does |
 | :--- | :--- |
-| **1. Hardware Fixes** | WiFi (MT7925), GPU (Radeon 8060S), Input, Audio (SOF/CS35L41), OLED PSR-SU fix, Suspend fix |
-| **2. Dashboard** | Strix Halo dashboard on all confirmed devices; ASUS z13ctl control surfaces where applicable |
-| **3. Gaming** | Steam, Lutris, MangoHUD, GameMode, Wine, Proton-GE |
-| **4. AI / LLM** | Ollama, LM Studio, ROCm, PyTorch, vLLM, ComfyUI |
-| **5. Other Tools** | Hypervisor (KVM/QEMU), community integrations |
+| **1. Hardware fixes** | WiFi, GPU, input, audio, display, suspend |
+| **2. Command center** | Strix Halo tray dashboard; z13ctl control on supported ASUS devices |
+| **3. Gaming** | Steam, Lutris, MangoHUD, GameMode, Proton-GE |
+| **4. AI / LLM** | Ollama, ROCm, vLLM, ComfyUI, PyTorch |
+| **5. Other tools** | Hypervisor (KVM/QEMU), community integrations |
 
-### CLI Flags
+An Arch package recipe is in `pkg/arch/PKGBUILD`.
+
+## Usage
+
+### Installer flags
+
+| Flag | Effect |
+| :--- | :--- |
+| `-y`, `--assume-yes` | Accept all defaults. In the AI / LLM module this skips the large backend, frontend and Python-library prompts. |
+| `--fixes-only` | Hardware fixes only (skip z13ctl, tools, modules). |
+| `--tools-only` | Tools only (skip hardware fixes and modules). |
+| `--no-fixes` | Skip hardware fixes. |
+| `--no-z13ctl` | Skip z13ctl installation. |
+| `--no-tools` | Skip display tools and the tray app. |
+| `--no-modules` | Skip optional modules. |
+| `--verify` | Check every applied fix against live kernel state and exit. |
+| `--json` | With `--verify`, print the result as JSON. |
+| `--print-profile` | Print the detected device profile and exit. |
+| `--report` | Write a redacted diagnostic bundle and exit. |
+| `--report-logs` | As `--report`, plus a filtered kernel-log excerpt. Only when a maintainer asks. |
+| `--report-out DIR` | Write the bundle to `DIR` (default: your home directory). |
+| `--fixture-root DIR` | Read hardware state from a captured fixture. Only with `--verify` or `--print-profile`. |
+| `-h`, `--help` | Show help and the supported device list. |
+
+`--verify`, `--print-profile` and `--report` apply nothing and need no `sudo`:
 
 ```bash
-sudo ./strix-halo-setup.sh -y              # Accept all defaults (non-interactive)
-sudo ./strix-halo-setup.sh --fixes-only    # Hardware fixes only
-sudo ./strix-halo-setup.sh --no-z13ctl     # Skip z13ctl installation
-sudo ./strix-halo-setup.sh --help          # Show all options
+./strix-halo-setup.sh --verify
+./strix-halo-setup.sh --verify --json
+./strix-halo-setup.sh --print-profile
+./strix-halo-setup.sh --report
 ```
 
-These apply nothing and need no `sudo`:
+### Verification
+
+`--verify` reads the kernel's own state (`/sys/module/*/parameters`, `/proc/cmdline`, `modinfo`,
+`systemctl`, udev), never the config files the installer wrote. Each check is `live`, `pending`
+(needs a reboot), `rejected`, `absent`, `unknown` or `na`. It exits 1 only when the kernel rejects
+a setting. A check that needs privilege it does not have reports `unknown` instead of failing.
+
+### Diagnostic report
+
+`--report` writes a Markdown bundle plus a machine-readable device fixture. Serial numbers, MAC
+addresses, filesystem UUIDs, WiFi network names, the hostname and the username are removed before
+the file is written, and the file is re-scanned afterwards to confirm. See
+[docs/diagnostic-report.md](docs/diagnostic-report.md).
+
+### z13ctl (ASUS devices)
+
+On ASUS devices where z13ctl is supported:
 
 ```bash
-./strix-halo-setup.sh --verify             # Check every applied fix against live kernel state
-./strix-halo-setup.sh --print-profile      # Print the detected device profile
-./strix-halo-setup.sh --report             # Write a shareable diagnostic bundle
-./strix-halo-setup.sh --report-out DIR     # ...into DIR instead of your home directory
-```
-
-`--verify` proves each fix from the kernel's own state — `/sys/module/*/parameters`,
-`/proc/cmdline`, `systemctl`, udev — never from the config file the installer wrote.
-It exits 1 only when the kernel is actively rejecting a setting; a check that cannot
-observe an effect reports `unknown` rather than failing.
-
-`--report` writes a Markdown bundle plus a machine-readable device fixture. Serial
-numbers, MAC addresses, filesystem UUIDs, WiFi network names, your hostname and your
-username are removed before the file is written, and it is re-scanned afterwards to
-confirm. See [docs/diagnostic-report.md](docs/diagnostic-report.md).
-
----
-
-## Quick Start (after installation)
-
-The commands below apply to ASUS devices where `z13ctl` is supported.
-
-```bash
-# RGB lighting
 z13ctl apply --color cyan --brightness high
 z13ctl apply --mode rainbow --speed normal
 z13ctl off
-
-# Power profiles
 z13ctl profile --set balanced
 z13ctl tdp --set 50
-
-# Battery
 z13ctl batterylimit --set 80
-
-# Fan curves (8-point, temp:pwm pairs)
 z13ctl fancurve --set "48:2,53:22,57:30,60:43,63:56,65:68,70:89,76:102"
-
-# Status
 z13ctl status
 ```
 
-### Backward-Compatible Wrappers
-
-On ASUS devices where `z13ctl` is supported, the installer creates `pwrcfg` and `gz302-rgb` wrappers:
+The installer also writes two wrappers to `/usr/local/bin`:
 
 | Command | Maps to |
 | :--- | :--- |
-| `pwrcfg status` | `z13ctl status` |
+| `pwrcfg` or `pwrcfg status` | `z13ctl status` |
 | `pwrcfg silent` (alias `quiet`) | `z13ctl profile --set quiet` |
 | `pwrcfg balanced` | `z13ctl profile --set balanced` |
 | `pwrcfg performance` | `z13ctl profile --set performance` |
 | `pwrcfg gaming` (aliases `turbo`, `max`) | `z13ctl profile --set performance` |
 | `pwrcfg custom` | `z13ctl profile --set custom` |
 | `pwrcfg auto` | `balanced` on AC, `quiet` on battery |
-| `pwrcfg tdp --set 50` | `z13ctl tdp --set 50` |
-| `pwrcfg fan --get` (alias `fancurve`) | `z13ctl fancurve --get` |
-| `pwrcfg battery --set 80` | `z13ctl batterylimit --set 80` |
-| `gz302-rgb static <color> [brightness]` | `z13ctl apply --mode static --color <color> --brightness <level>` |
-| `gz302-rgb breathe <c1> <c2> [speed]` | `z13ctl apply --mode breathe --color <c1> --color2 <c2> --speed <speed>` |
-| `gz302-rgb cycle\|rainbow\|strobe [speed]` | `z13ctl apply --mode <mode> --speed <speed>` |
+| `pwrcfg tdp ...` | `z13ctl tdp ...` |
+| `pwrcfg fan ...` (alias `fancurve`) | `z13ctl fancurve ...` |
+| `pwrcfg battery ...` | `z13ctl batterylimit ...` |
+| `gz302-rgb static [color] [brightness]` | `z13ctl apply --mode static --color <color> --brightness <level>` |
+| `gz302-rgb breathe [c1] [c2] [speed]` | `z13ctl apply --mode breathe --color <c1> --color2 <c2> --speed <speed>` |
+| `gz302-rgb cycle\|rainbow [speed]` | `z13ctl apply --mode <mode> --speed <speed>` |
+| `gz302-rgb strobe [color] [speed]` | `z13ctl apply --mode strobe --color <color> --speed <speed>` |
 | `gz302-rgb brightness <level>` | `z13ctl brightness <level>` |
 | `gz302-rgb off` | `z13ctl off` |
+| `gz302-rgb status` | `z13ctl status` |
 | `gz302-rgb colors` (alias `list`) | `z13ctl apply --list-colors` |
 
-Independently of z13ctl, every device that gets the Strix Halo dashboard also gets `rrcfg`, a refresh-rate control generated from `strix-halo-lib/display-manager.sh` (installed by `install_display_tools`, gated on `CAP_DASHBOARD`).
+Every device that gets the dashboard also gets `rrcfg`, a refresh-rate control generated from
+`strix-halo-lib/display-manager.sh`.
 
----
+### Tray dashboard
 
-## Strix Halo Dashboard
+The command center (`command-center/`, Python + PyQt6) appears in the system tray as
+"Strix Halo Dashboard". It shows temperatures, CPU load, battery state and fan telemetry. On ASUS
+devices with z13ctl it also drives power profiles, RGB, battery limits and fan curves; on other
+devices those controls stay disabled. See [command-center/README.md](command-center/README.md).
+A standalone copy lives at [armoury-crate-linux](https://github.com/foolish-dev/armoury-crate-linux).
 
-After installation on any confirmed Strix Halo device, look for **"Strix Halo Dashboard"** in your system tray.
+## Kernel compatibility
 
-On non-ASUS or non-z13ctl Strix Halo devices, the dashboard stays in monitoring mode and keeps unsupported vendor-control actions disabled.
-
-- **Left-click:** Toggle Dashboard Window (Monitoring, Fan Curves, AI Status)
-- **Right-click:** Quick access menu.
-- **ASUS + z13ctl:** Profiles, RGB lighting, battery limits, and auto-switch controls stay available.
-- **Other Strix Halo devices:** Monitoring, launch, and generic dashboard flows stay available while unsupported vendor controls remain disabled.
-- **Hover:** Real-time temperature, profile, and power status
-
----
-
-## Kernel Compatibility
-
-The scripts automatically detect your kernel and adapt:
+From `strix-halo-lib/kernel-compat.sh`:
 
 | Kernel | Status |
 | :--- | :--- |
-| **< 6.12** | Unsupported — please upgrade |
-| **6.12 – 6.13** | Minimal — meets the minimum, but MT7925 WiFi and XDNA NPU support need 6.14+ |
-| **6.14 – 6.16** | Applies workarounds for WiFi (MT7925), Touchpad, Tablet mode |
-| **6.17+** | Native support — cleans up obsolete fixes, focuses on tuning |
+| **< 6.12** | Unsupported |
+| **6.12 – 6.13** | Minimum. MT7925 WiFi and XDNA NPU need 6.14+ |
+| **6.14 – 6.16** | Workarounds for WiFi (MT7925), touchpad, tablet mode |
+| **6.17+** | Native support; obsolete workarounds are removed |
 
-> [!NOTE]
-> **Ubuntu 26.04 is supported.** On Linux 7.0+ most old hardware-enablement workarounds are no longer required, but the setup script is still useful for tuning and consistency.
-> If you see OLED artifacts, confirm `amdgpu.dcdebugmask=0x600` is present in your boot cmdline (applies to all supported kernels).
+## OLED display fix
 
----
-
-## Display Fixes
-
-### OLED Display Artifacts
-
-**Issue:** Purple/green color artifacts during scrolling, intermittent corruption during idle, or color-shift fringing on the built-in OLED panel (not external monitors).
-**Cause:** Multiple DC power-save features active on the internal eDP panel: PSR, PSR-SU, Panel Replay (DCN 3.5 / Strix Halo), IPS (Idle Power Save), DRAM stutter, and scatter-gather display on APU. ABM (Adaptive Backlight Management) also causes colour-shift artifacts on OLED.
-**Fix:** The installer applies `amdgpu.dcdebugmask=0x600` (PSR-SU + Panel Replay disabled) for all supported kernels, plus modprobe options `abmlevel=0`, `sg_display=0`, and `cwsr_enable=0`.
-
----
-
-## Repository Structure
-
-```text
-strix-halo-linux-setup/
-├── strix-halo-setup.sh             # Unified installer (single entry point)
-├── strix-halo-lib/                 # Core libraries (manager-based)
-│   ├── utils.sh               # Shared utilities, logging, backups
-│   ├── device-manager.sh      # Hardware detection, device profiles, capabilities (NEW)
-│   ├── device-profile-data.sh # Known-device matrix and profile capability data
-│   ├── kernel-compat.sh       # Kernel version detection
-│   ├── probe-source.sh        # The single seam between this toolkit and live state
-│   ├── verify-manager.sh      # Tri-state verification of applied fixes (--verify)
-│   ├── fixture-format.sh      # Device fixture format: capture, pack, validate, unpack
-│   ├── report-manager.sh      # Diagnostic bundle generator (--report)
-│   └── ... (wifi, gpu, audio, etc.)
-├── modules/                   # Optional feature packs (gaming, llm, etc.)
-├── scripts/                   # System scripts and repo sync helpers
-├── tests/                     # Regression checks and version validation helpers
-│   └── fixtures/              # Captured per-device hardware state, replayed in CI
-├── command-center/            # PyQt6 system tray application
-├── pkg/arch/                  # Arch PKGBUILD
-└── docs/                      # User guides and changelogs
-    └── technical/             # Hardware research and obsolescence analysis
-        ├── external-integrations-catalog.md  # Strix Halo ecosystem catalog (NEW)
-        └── strix-halo-platform-transition-plan.md
-```
-
----
-
-## Strix Halo Ecosystem
-
-The installer can optionally set up community projects verified to work on Strix Halo hardware.
-See [`docs/technical/external-integrations-catalog.md`](docs/technical/external-integrations-catalog.md) for the full catalog.
-
-| Project | Purpose | Devices |
-| :--- | :--- | :--- |
-| [z13ctl](https://github.com/dahui/z13ctl) | RGB, TDP, fan curves, battery (ASUS backend) | ASUS ROG |
-| [Strix-Halo-Control](https://github.com/TechnoDaimon/Strix-Halo-Control) | GTK4 GUI for z13ctl | ASUS ROG |
-| [amd-strix-halo-toolboxes](https://github.com/kyuz0/amd-strix-halo-toolboxes) | Container AI workflows (Ollama, vLLM, ComfyUI) | All |
-| [GameMode](https://github.com/FeralInteractive/gamemode) | CPU/GPU performance tuning for gaming | All |
-
----
-
-## AI & Copilot Instructions
-
-**MANDATORY for all AI/LLM interactions and automated code changes.** 
-All AI agents MUST read and follow the strict mandates in [.github/copilot-instructions.md](.github/copilot-instructions.md).
-
----
-
-## Credits
-
-- **[z13ctl](https://github.com/dahui/z13ctl)** by Jeff Hagadorn — RGB lighting, power profiles, TDP, fan curves, battery limit, and daemon. The hardware control backend that makes this all possible.
-- **[g-helper](https://github.com/seerge/g-helper)** by seerge — Protocol reverse-engineering reference for ASUS HID devices.
-- **[Strix-Halo-Control](https://github.com/TechnoDaimon/Strix-Halo-Control)** by TechnoDaimon — GTK4 GUI inspiration for z13ctl integration.
-- **[amd-strix-halo-toolboxes](https://github.com/kyuz0/amd-strix-halo-toolboxes)** by kyuz0 — Container-based AI workflow toolboxes for all Strix Halo devices.
-
----
+Purple/green artifacts while scrolling, idle corruption, or colour fringing on the built-in OLED come
+from the eDP power-save features (PSR-SU, Panel Replay) and ABM. The installer adds
+`amdgpu.dcdebugmask=0x600` to the kernel command line and writes `/etc/modprobe.d/amdgpu.conf`
+with `abmlevel=0`, `sg_display=0` and `cwsr_enable=0`.
 
 ## Uninstall
 
@@ -243,17 +193,52 @@ All AI agents MUST read and follow the strict mandates in [.github/copilot-instr
 sudo bash scripts/uninstall/uninstall.sh
 ```
 
-This removes all GZ302 tools, z13ctl daemon/config, systemd services, udev rules, and configuration files.
+## Layout
 
----
+```text
+strix-halo-setup.sh        Installer, the single entry point
+strix-halo-lib/            Libraries: device, kernel, wifi, gpu, audio, input, display,
+                           verify-manager, report-manager, fixture-format, probe-source
+modules/                   Optional packs: gaming.sh, llm.sh, hypervisor.sh
+command-center/            PyQt6 tray dashboard (icons in command-center/assets/)
+scripts/                   fix-suspend, fixture capture/extract, device-matrix sync, uninstall
+tests/                     Regression checks; tests/fixtures/ holds the replayed GZ302 fixture
+pkg/arch/                  PKGBUILD
+docs/                      Changelog, testing guide, report and fixture docs; docs/technical/
+```
 
-## Contributing & Support
+## Development
 
-- **Documentation:** See the [docs/](docs/) directory for user guides and [docs/technical/](docs/technical/) for hardware research.
-- **AI Guidelines:** Strict rules for LLM/Copilot contributions are in [.github/copilot-instructions.md](.github/copilot-instructions.md).
-- **Diagnostic report:** Run `./strix-halo-setup.sh --report` (no sudo) before opening an issue and attach the bundle. It captures the device profile, the tri-state fix verification and a replayable hardware fixture, with identifying data removed and re-scanned for. See [docs/diagnostic-report.md](docs/diagnostic-report.md); to contribute a fixture for a device that is not the GZ302, see [docs/contributing-a-device-fixture.md](docs/contributing-a-device-fixture.md).
-- **Issues:** Report bugs on the [Issues page](https://github.com/foolish-dev/strix-halo-linux-setup/issues).
-- **Development:** See [CONTRIBUTING.md](CONTRIBUTING.md).
+CI (`.github/workflows/validate.yml`) runs on pushes to `main`. The same checks locally:
 
-**License:** MIT
-**Maintained by:** [foolish-dev](https://github.com/foolish-dev) — fork of th3cavalry's GZ302-Linux-Setup
+```bash
+find . -name '*.sh' -type f -print0 | xargs -0 -n1 bash -n
+find . -name '*.sh' -type f -print0 | xargs -0 shellcheck
+bash tests/device-manager-detection.sh
+bash tests/detection-pipeline-robustness.sh
+bash tests/verify-layer.sh
+bash tests/fixture-sanitization-lint.sh tests/fixtures
+bash tests/device-fixture-replay.sh
+bash tests/report-redaction.sh
+flake8 --select=E9,F63,F7,F82 --show-source command-center/src
+bash tests/validate-version-sync.sh
+bash scripts/sync-device-matrix.sh && git diff --exit-code
+```
+
+The supported-device table above is generated from `strix-halo-lib/device-profile-data.sh` by
+`scripts/sync-device-matrix.sh`; edit the data file, not the table. The version badge must match
+`VERSION`. Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md) and
+[.github/copilot-instructions.md](.github/copilot-instructions.md).
+
+## Credits
+
+- [th3cavalry/strix-halo-linux-setup](https://github.com/th3cavalry/strix-halo-linux-setup), the upstream project.
+- [z13ctl](https://github.com/dahui/z13ctl) by Jeff Hagadorn, the ASUS hardware control backend.
+- [g-helper](https://github.com/seerge/g-helper) by seerge, reference for the ASUS HID protocol.
+- [Strix-Halo-Control](https://github.com/TechnoDaimon/Strix-Halo-Control) by TechnoDaimon, a GTK4 GUI for z13ctl.
+- [amd-strix-halo-toolboxes](https://github.com/kyuz0/amd-strix-halo-toolboxes) by kyuz0, container AI toolboxes.
+
+## License
+
+Upstream declares the project MIT-licensed in its README. Neither upstream nor this fork ships a
+`LICENSE` file. This fork's changes are offered under the same MIT terms.
